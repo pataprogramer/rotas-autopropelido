@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rotas de autopropelido em Curitiba</title>
+<meta name="claude:search" content="Mapa de Curitiba para quem anda de autopropelido. Traz 62 mil lugares e estabelecimentos. Mostra em verde as ruas de até 40 km/h, em azul as ciclovias e em vermelho as ruas proibidas, calcula rotas só por onde é permitido e guarda lugares e correções de placa. Inclui as regras do decreto municipal e uma lista para conferir antes de sair. Mapa em tela cheia com painel embaixo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head><body>
+<div id="mapa" aria-label="Mapa de Curitiba"></div>
+<div id="carga" role="status"><b>Abrindo o mapa de Curitiba</b><progress id="barra" max="100" value="3"></progress><span id="cargatxt">Baixando as ruas</span></div>
+<form id="busca" autocomplete="off">
+  <div class="campo"><i class="pto de"></i><input id="de" aria-label="De onde você sai" placeholder="Saindo de"><button type="button" class="x" data-x="de" aria-label="Limpar a saída" hidden>×</button></div>
+  <div class="campo"><i class="pto para"></i><input id="para" aria-label="Para onde você vai" placeholder="Para onde? Rua, esquina ou lugar"><button type="button" class="x" data-x="para" aria-label="Limpar o destino" hidden>×</button></div>
+  <ul id="achados" hidden></ul>
+</form>
+<div id="guia" hidden aria-live="polite"></div>
+<div id="aviso" role="status" hidden></div>
+<div id="lado">
+  <button id="gps" hidden aria-label="Mostrar onde estou">◎</button>
+  <button id="mais" aria-label="Aproximar">+</button><button id="menos" aria-label="Afastar">−</button>
+</div>
+<section id="painel" aria-live="polite"></section>
+<nav id="abas"><button data-aba="mapa" aria-pressed="true">Mapa</button><button data-aba="salvos" aria-pressed="false">Salvos</button><button data-aba="sair" aria-pressed="false">Antes de sair</button><button data-aba="regras" aria-pressed="false">Regras</button></nav>
+<script src="maplibre-gl.js"></script>
+<script src="rota.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -66,6 +66,29 @@ const Rota = (() => {
     }
     return best;
   }
+  // Rua em que a pessoa mais provavelmente está: soma a distância, a diferença de direção e a troca de rua.
+  // rumo em graus (null se parada), antes = encaixe anterior, daRota = Set com os trechos da rota
+  function casar(p, rumo, antes, daRota, raio) {
+    let best = null; const cx = Math.floor(p[0] / G), cy = Math.floor(p[1] / G), ea = antes && E[antes.ei], vistos = new Set();
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (const ei of grid.get((cx + x) + '_' + (cy + y)) || []) {
+      if (vistos.has(ei)) continue; vistos.add(ei);
+      const e = E[ei], g = segs[e.si], s = sit(g), c = g.c;
+      for (let i = e.i0; i < e.i1; i++) {
+        const a = c[i], b = c[i + 1], dx = (b[0] - a[0]) * KX, dy = b[1] - a[1], l2 = dx * dx + dy * dy; if (!l2) continue;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * KX * dx + (p[1] - a[1]) * dy) / l2)), q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = dist(p, q);
+        if (d > raio) continue;
+        let r = Math.atan2(dx, dy) * 180 / Math.PI, n = d + (s === 7 ? 8 : s === 6 ? 10 : 0);
+        if (rumo !== null) {
+          let f = Math.abs(((rumo - r + 540) % 360) - 180); const contra = f > 90; if (contra) { r += 180; f = 180 - f; }
+          n += f / 90 * 28; if (g.fl & (contra ? 2 : 1)) n += 6;
+        }
+        if (daRota?.has(e.si)) n -= 9;
+        if (ea) { if (ei === antes.ei) n -= 6; else if (e.a === ea.a || e.a === ea.b || e.b === ea.a || e.b === ea.b) n -= 3; }
+        if (!best || n < best.n) best = { n, d, q, ei, g, rumo: (r + 360) % 360 };
+      }
+    }
+    return best;
+  }
   function calcular(A, B, modo) {
     const a = prender(A), b = prender(B); if (!a || !b) return null;
     const D = new Float64Array(nN).fill(Infinity), P = new Int32Array(nN).fill(-1), feito = new Uint8Array(nN);
@@ -121,6 +144,6 @@ const Rota = (() => {
     const lim = []; for (const p of pas) { const u = lim[lim.length - 1]; if (u && p.d < 12 && p.grupo !== 'emp') { u.d += p.d; u.c.push(...p.c.slice(1)); } else if (u && u.grupo === p.grupo && u.nome === p.nome) { u.d += p.d; u.c.push(...p.c.slice(1)); u.rout = p.rout; } else { if (u) p.giro = ((p.rin - u.rout + 540) % 360) - 180; lim.push(p); } }
     return { tot, seg, soma, pas: lim, trechos: T, ate: [a.d, b.d], ini: a.q, fim: b.q };
   }
-  return { montar, calcular, dist, passo, sit, get E() { return E; }, nodeXY: n => nodeXY[n] };
+  return { montar, calcular, casar, dist, passo, sit, get E() { return E; }, nodeXY: n => nodeXY[n] };
 })();
 if (typeof module !== 'undefined') module.exports = Rota;

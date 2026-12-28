@@ -84,7 +84,9 @@ async function abrir(estado) {
   map = new maplibregl.Map({ container: 'mapa', style: estilo(), center: estado.c || [-49.2733, -25.4345], zoom: estado.z || 13.6, minZoom: 10, maxZoom: 19, maxBounds: [[-49.62, -25.8], [-48.98, -25.2]], dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: true }, fadeDuration: 0 });
   window.__map = map; map.touchZoomRotate.disableRotation();
   const pronto = () => { $('carga').hidden = true; }; map.once('load', pronto); setTimeout(pronto, 9000);
-  map.on('dragstart', () => { if (nav) nav.segue = false; });
+  map.on('dragstart', e => { if (e.originalEvent && tela.segue) { tela.segue = false; $('gps').classList.remove('on'); aviso('Toque em ◎ para voltar a seguir você'); } });
+  map.on('zoomstart', e => { if (e.originalEvent) tela.mexendo = true; });
+  map.on('zoomend', e => { if (e.originalEvent && tela.mexendo) { tela.mexendo = false; if (tela.segue) tela.zUsuario = map.getZoom(); } });
   map.on('click', e => toque(e.point, [e.lngLat.lng, e.lngLat.lat]));
   if (estado.de) por('de', estado.de, true); if (estado.para) por('para', estado.para, true);
   mostra(); new MutationObserver(() => map.setStyle(estilo(), { diff: false })).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -162,7 +164,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#busca'))
 function por(c, v, quieto) {
   pt[c] = v; $(c).value = v ? v.n : ''; $('achados').hidden = true; document.querySelector(`[data-x=${c}]`).hidden = !v;
   mk[c]?.remove(); mk[c] = null;
-  if (v) { const el = document.createElement('div'); el.className = 'mk ' + c; mk[c] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(v.p).addTo(map); mk[c].on('dragend', () => { const l = mk[c].getLngLat(); por(c, { n: 'Ponto no mapa', p: [l.lng, l.lat] }, true); }); }
+  if (v && !v.eu) { const el = document.createElement('div'); el.className = 'mk ' + c; mk[c] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(v.p).addTo(map); mk[c].on('dragend', () => { const l = mk[c].getLngLat(); por(c, { n: 'Ponto no mapa', p: [l.lng, l.lat] }, true); }); }
   sel = null; pinta('sel'); traca(!quieto);
   if (v && !(pt.de && pt.para) && !quieto) map.easeTo({ center: v.p, zoom: Math.max(map.getZoom(), 15) });
   if (aba !== 'mapa') troca('mapa'); else mostra(); foto();
@@ -175,7 +177,7 @@ function traca(enquadra) {
 
 /* ---------- toque na rua ---------- */
 function toque(p, ll) {
-  if (nav) return;
+  if (nav || tela.livre) return;
   const lg = map.getLayer('lug') && map.queryRenderedFeatures([[p.x - 11, p.y - 11], [p.x + 11, p.y + 11]], { layers: ['lug', 'lugn'] })[0];
   if (lg && estab[lg.id]) { const l = estab[lg.id]; sel = { p: l.p, c: [l.p, l.p], g: null, l }; edita = false; pinta('sel'); return mostra(); }
   const c = ['cic', 'corr', 'nao', 'naoe', 'livre', 'livree', 'vet'].filter(l => map.getLayer(l) && !some.has(l) && l !== 'corr');
@@ -232,7 +234,7 @@ const CK = ['Bateria carregada para ida e volta', 'Freios funcionando', 'Pneus c
 const REG = [['Ruas de até 40 km/h', 'Pode. Use a ciclovia, a ciclofaixa ou o acostamento. Se não houver, vá pela borda da pista, no sentido dos carros.'], ['Ruas acima de 40 km/h', 'Só onde há ciclovia ou ciclofaixa, e só dentro dela.'], ['Velocidade', 'Na ciclovia e na ciclofaixa, até 20 km/h. Junto com pedestres, até 6 km/h. A placa do local vale mais.'], ['Calçadas, praças e parques', 'Não pode, a não ser que uma placa libere. Para passar pela calçada, desça, desligue o motor e empurre.'], ['Ônibus e contramão', 'Não pode andar na canaleta, na faixa exclusiva de ônibus nem na contramão. A exceção da contramão é o trecho com ciclofaixa autorizada.'], ['Celular e fone', 'Não pode mexer no celular andando nem usar fone de ouvido. Pare em lugar seguro para ver o mapa.'], ['Álcool', 'Não pode pilotar depois de beber.'], ['Idade', 'A partir de 16 anos. Com 16 e 17, é preciso autorização dos responsáveis.'], ['Equipamentos', 'Campainha, indicador ou limitador de velocidade e, à noite, luz na frente, atrás e nas laterais.'], ['Passageiro', 'Em patinete é proibido. Em modelo parecido com bicicleta, só em lugar previsto pelo fabricante. Na dúvida, pergunte à URBS.'], ['Estacionar', 'Paraciclo, bicicletário, vaga de moto ou área sinalizada. Na calçada e em vaga de carro, não.']];
 const hoje = () => new Date().toDateString();
 function mostra() {
-  if (nav) return painelNav();
+  if (nav) return painelNav(); if (tela.livre) { if (aba === 'mapa' && !sel && !rota) return painelLivre(); tela.livre = false; seguir(false); nomesLug(true); }
   const P = $('painel'); P.classList.toggle('cheio', aba !== 'mapa'); const y = P.scrollTop;
   if (aba === 'mapa') P.innerHTML = sel ? cartao() : rota ? ficha() : `<p><b>Toque numa rua</b> para saber se pode andar nela, ou escolha a saída e o destino para ver a rota.</p><div class="leg">${CAM.map(([id, n]) => `<button data-l="${id}" aria-pressed="${!some.has(id)}"><i class="tr" style="background:var(--${id})"></i>${n}</button>`).join('')}</div><h3>Lugares</h3><p class="mut">Aproxime o mapa para ver. Na busca, também dá para procurar pelo tipo, como “farmácia”.</p><div class="leg">${GR.map(([g, n, c]) => `<button data-g="${g}" aria-pressed="${guarda.grp.includes(g)}"><i class="pt" style="background:${c}"></i>${n}</button>`).join('')}</div>`;
   if (aba === 'salvos') { const L = Object.entries(guarda.lug), K = Object.entries(guarda.corr);
@@ -261,25 +263,64 @@ $('painel').addEventListener('click', e => {
   if (f === 'de' || f === 'para') por(f, { n: sel.l?.n || sel.g?.n || 'Ponto no mapa', p: sel.p });
   if (f === 'iniciar') iniciar();
   if (f === 'parar') parar();
+  if (f === 'fimpasseio') passeio(false);
   if (f === 'som') { guarda.som = !guarda.som; grava(); if (!guarda.som) speechSynthesis?.cancel(); painelNav(); }
   if (f === 'inverter') { const [a, z] = [pt.de, pt.para]; pt.de = null; pt.para = null; rota = null; por('de', z, true); por('para', a); }
   if (f === 'fechar') { sel = null; pinta('sel'); mostra(); }
   if (f === 'editar') { edita = !edita; mostra(); }
   if (f === 'guardar') { $('painel').innerHTML = `<h2>Guardar lugar</h2><form id="fg" class="bts"><input id="nomelug" aria-label="Nome do lugar" placeholder="Casa, trabalho…" maxlength="40" value="${h(sel.l?.n?.slice(0, 40) || '')}" style="flex:1;height:44px;border-radius:11px;border:1px solid var(--mut);background:var(--bg);padding:0 12px"><button class="bt p">Guardar</button></form>`; $('nomelug').focus(); $('fg').onsubmit = ev => { ev.preventDefault(); const n = $('nomelug').value.trim(); if (!n) return; salva('lug', Date.now().toString(36), { n, p: sel.p }); sel = null; pinta('sel'); mostra(); }; }
 });
-$('mais').onclick = () => map?.zoomIn(); $('menos').onclick = () => map?.zoomOut();
+for (const [b, d] of [['mais', .7], ['menos', -.7]]) $(b).onclick = () => { if (!map) return; if (tela.segue) tela.zUsuario = Math.max(14, Math.min(19, (tela.zUsuario ?? map.getZoom()) + d)); else map.zoomTo(map.getZoom() + d * 1.4); };
 
 /* ---------- GPS: só aparece onde o navegador deixa ---------- */
-const gps = (() => { let w = null; return () => { if (w !== null) return; w = navigator.geolocation.watchPosition(posicao, e => { if (e.code === 1) { navigator.geolocation.clearWatch(w); w = null; } if (e.code !== 1 && eu) return; aviso(e.code === 1 ? 'A localização está bloqueada. Libere nas configurações do navegador e tente de novo.' : 'Sem sinal de GPS. Tente num lugar aberto.'); if (nav && !eu && e.code === 1) parar(); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }); }; })();
-let centrar = false;
+const gps = (() => { let w = null; return () => { if (w !== null) return; w = navigator.geolocation.watchPosition(posicao, e => { if (e.code === 1) { navigator.geolocation.clearWatch(w); w = null; } if (e.code !== 1 && eu) return; aviso(e.code === 1 ? 'A localização está bloqueada. Libere nas configurações do navegador e tente de novo.' : 'Sem sinal de GPS. Tente num lugar aberto.'); if (nav && !eu && e.code === 1) parar(); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }); }; })();
 function aviso(t) { const a = $('aviso'); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => { a.hidden = true; }, 6000); }
+// v = o que está na tela: posição, direção e câmera, sempre alcançando a última leitura
+const tela = { p: null, r: null, alvo: null, chegou: 0, segue: false, mexendo: false, zoom: null, zUsuario: null, b: 0, bussola: null, livre: false, anda: 0, fraco: false, t: 0 };
+const compasso = e => { const c = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null); if (c != null) tela.bussola = (c + (screen.orientation?.angle || 0) + 360) % 360; };
+function ligaCompasso() { if (ligaCompasso.ok) return; ligaCompasso.ok = 1; const D = window.DeviceOrientationEvent; if (!D) return; const ouvir = () => { addEventListener('deviceorientationabsolute', compasso); addEventListener('deviceorientation', compasso); }; if (D.requestPermission) D.requestPermission().then(r => r === 'granted' && ouvir()).catch(() => { ligaCompasso.ok = 0; }); else ouvir(); }
 function posicao(p) {
-  const novo = !eu; eu = [p.coords.longitude, p.coords.latitude];
-  if (!mk.eu) { const el = document.createElement('div'); el.className = 'mk eu'; mk.eu = new maplibregl.Marker({ element: el }).setLngLat(eu).addTo(map); } mk.eu.setLngLat(eu);
-  if (novo || centrar) { centrar = false; map.easeTo({ center: eu, zoom: 16.5 }); if (!nav && !pt.de) por('de', { n: 'Onde estou', p: eu, eu: 1 }, true); }
-  if (nav) andar(p.coords);
+  const novo = !eu, c = p.coords, l = Rastreio.ler({ lon: c.longitude, lat: c.latitude, acc: c.accuracy, v: c.speed, rumo: c.heading, t: Date.now() }, nav?.daRota);
+  if (!l) return;
+  eu = l.cru; tela.alvo = l; const idade = Date.now() - p.timestamp; tela.chegou = performance.now() - (idade > 0 && idade < 3000 ? idade : 0);
+  if (!mk.eu) { const el = document.createElement('div'); el.className = 'eu'; el.innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 4 41 42 24 33 7 42Z" fill="#1a73e8" stroke="#fff" stroke-width="4" stroke-linejoin="round"/></svg><i></i>'; mk.eu = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(l.pos).addTo(map); tela.p = l.pos; requestAnimationFrame(quadro); }
+  if (l.acc > 50 && !tela.fraco) { tela.fraco = true; aviso('O GPS está com pouca precisão. Confira se a "localização precisa" está ligada para o navegador.'); } else if (l.acc < 25) tela.fraco = false;
+  // começou a andar: segue e amplia sozinho, com ou sem rota
+  tela.anda = l.v > 1.2 ? tela.anda + 1 : 0;
+  if (!nav && !tela.livre && tela.anda === 3 && aba === 'mapa' && !sel && !document.activeElement?.matches('input')) passeio(true);
+  if (novo && !nav) { map.easeTo({ center: l.pos, zoom: 17 }); if (!pt.de) por('de', { n: 'Onde estou', p: l.pos, eu: 1 }, true); }
+  if (nav) andar(c, l); else if (tela.livre) painelLivre();
 }
-if (temGPS) { $('gps').hidden = false; $('gps').onclick = () => { if (eu) { map.easeTo({ center: eu, zoom: 16.5 }); if (nav) nav.segue = true; } else { centrar = true; aviso('Procurando a sua posição'); } gps(); }; }
+const zoomAuto = () => { const v = tela.alvo.v * 3.6, z = nav && nav.falta < 90 ? 18.6 : v < 12 ? 18.4 : v < 22 ? 18 : 17.6; return z; };
+function quadro(t) {
+  requestAnimationFrame(quadro); const a = tela.alvo; if (!a || t - tela.t < 30 || document.hidden) return; const dt = Math.min(.25, (t - tela.t) / 1000); tela.t = t;
+  // entre uma leitura e outra, continua na direção e na velocidade atuais
+  const adiante = a.rumo !== null ? Rastreio.anda(a.pos, a.rumo, a.v * Math.min(2, (performance.now() - tela.chegou) / 1000)) : a.pos, longe = Rota.dist(tela.p, adiante), k = longe > 60 ? 1 : 1 - Math.exp(-dt * 5);
+  tela.p = [tela.p[0] + (adiante[0] - tela.p[0]) * k, tela.p[1] + (adiante[1] - tela.p[1]) * k];
+  const alvoR = a.v < 1 && tela.bussola !== null ? tela.bussola : a.rumo;
+  if (alvoR !== null) tela.r = tela.r === null ? alvoR : (tela.r + Rastreio.vira(tela.r, alvoR) * (1 - Math.exp(-dt * 6)) + 360) % 360;
+  mk.eu.setLngLat(tela.p); mk.eu.setRotation(tela.r ?? 0); mk.eu.getElement().classList.toggle('semrumo', tela.r === null);
+  if (!tela.segue || tela.mexendo) return;
+  const z = map.getZoom(), zq = tela.zUsuario ?? zoomAuto(), b = map.getBearing(), bq = a.v > 1 && a.rumo !== null ? a.rumo : b, H = $('mapa').clientHeight, s = 1 - Math.exp(-dt * 2.5);
+  const nz = z + (zq - z) * s, nb = b + Rastreio.vira(b, bq) * s, np = map.getPitch() + (40 - map.getPitch()) * s;
+  if (longe < .3 && Math.abs(zq - z) < .01 && Math.abs(Rastreio.vira(b, bq)) < .3 && Math.abs(np - 40) < .3) return;
+  map.jumpTo({ center: tela.p, zoom: nz, bearing: nb, pitch: np, padding: { top: H * .42, bottom: 0, left: 0, right: 0 } });
+}
+function seguir(sim) {
+  tela.segue = sim; tela.zUsuario = null; $('gps').classList.toggle('on', sim);
+  if (sim) return; map.easeTo({ bearing: 0, pitch: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 500 });
+}
+const nomesLug = v => map.getLayer('lugn') && map.setLayoutProperty('lugn', 'visibility', v ? 'visible' : 'none');
+async function trava() { try { if (!document.hidden && !(tela.trava && !tela.trava.released)) tela.trava = await navigator.wakeLock?.request('screen'); } catch {} }
+// andando sem rota: mostra a rua, o limite e se pode andar nela
+function passeio(sim) { tela.livre = sim; seguir(sim); nomesLug(!sim); if (sim) { trava(); painelLivre(); } else { tela.trava?.release?.().catch(() => {}); tela.anda = -1e9; setTimeout(() => { tela.anda = 0; }, 60000); mostra(); } map.resize(); }
+function painelLivre() {
+  const l = tela.alvo, g = l.g, s = g ? Rota.sit(g) : null, v = Math.round(l.v * 3.6), lim = !g ? '' : s === 0 ? 20 : s === 1 ? 6 : s === 6 ? '×' : s === 7 ? '' : g.cv || g.v || '?', corre = +lim && v > lim + 2;
+  const [cl, ver] = !g ? ['', ''] : s < 2 ? ['c', 'Pode andar'] : s === 2 ? ['s', 'Pode andar'] : s === 3 ? ['s', 'Deve poder, confira a placa'] : s === 7 ? ['n', 'Só empurrando'] : s === 5 ? ['n', 'Provavelmente não pode'] : ['n', 'Não pode andar na pista'];
+  $('painel').classList.remove('cheio');
+  $('painel').innerHTML = `<div class="rua">${lim ? `<div class="placa ${s < 2 ? 'azul' : s === 3 || s === 5 ? 'est' : ''}">${lim}</div>` : ''}<div><h2 class="${corre ? 'corre' : ''}">${v} km/h</h2><div>${h(g ? g.n || (s < 2 ? 'Ciclovia' : 'Rua sem nome') : 'Fora das ruas do mapa')}</div><div class="v ${cl}">${corre ? 'Acima do limite daqui' : ver}</div></div></div><div class="bts"><button class="bt" data-f="fimpasseio">Ver o mapa todo</button></div>`;
+}
+if (temGPS) { $('gps').hidden = false; $('gps').onclick = () => { ligaCompasso(); gps(); if (!eu) return aviso('Procurando a sua posição'); if (nav) seguir(true); else { sel = null; pinta('sel'); passeio(true); } }; }
 
 /* ---------- guiar pela rota ---------- */
 const falar = t => { if (!guarda.som || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; speechSynthesis.speak(u); };
@@ -290,13 +331,14 @@ function trilha(r) { // pontos da rota com a distância acumulada, o passo e o t
   const f = d / (k || 1); return { c, ac, tr, ini: ini.map(x => x * f), tot: d };
 }
 async function iniciar() {
-  if (!rota || rota === 'nada') return; nav = { t: trilha(rota), em: 0, fora: 0, dito: {}, segue: true, v: null, dist: null }; sel = null; pinta('sel');
-  gps(); painelNav(); map.resize(); map.easeTo({ center: eu || pt.de.p, zoom: 17 }); falar(frase(rota.pas[0]));
-  try { nav.trava = await navigator.wakeLock?.request('screen'); } catch {}
+  if (pt.de?.eu && eu) { pt.de.p = tela.p || eu; traca(false); } // sai de onde a pessoa está agora
+  if (!rota || rota === 'nada') return; nav = { t: trilha(rota), em: 0, fora: 0, dito: {}, v: null, daRota: new Set(rota.trechos.map(t => t.g.i)) }; tela.livre = false; sel = null; pinta('sel');
+  ligaCompasso(); gps(); painelNav(); map.resize(); nomesLug(false); if (!eu) map.easeTo({ center: pt.de.p, zoom: 17 }); seguir(true); falar(frase(rota.pas[0]));
+  trava();
 }
-function parar(fim) { nav?.trava?.release?.().catch(() => {}); nav = null; window.speechSynthesis?.cancel(); mostra(); map.resize(); if (fim) aviso('Você chegou'); }
-document.addEventListener('visibilitychange', async () => { if (nav && !document.hidden) try { nav.trava = await navigator.wakeLock?.request('screen'); } catch {} });
-function andar(co) {
+function parar(fim) { tela.trava?.release?.().catch(() => {}); nav = null; seguir(false); nomesLug(true); tela.anda = -1e9; setTimeout(() => { tela.anda = 0; }, 60000); window.speechSynthesis?.cancel(); mostra(); map.resize(); if (fim) aviso('Você chegou'); }
+document.addEventListener('visibilitychange', () => { if (nav || tela.livre) trava(); });
+function andar(co, l) {
   const { t } = nav; let b = null;
   for (const perto of [true, false]) { // primeiro perto de onde já estava, depois na rota toda
     for (let i = 0; i + 1 < t.c.length; i++) {
@@ -306,10 +348,9 @@ function andar(co) {
     }
     if (b && b.d < 40) break;
   }
-  nav.v = co.speed != null && co.speed >= 0 ? co.speed * 3.6 : null;
-  if (nav.segue) map.easeTo({ center: eu, duration: 600 });
-  const margem = 35 + Math.min(co.accuracy || 0, 40);
-  if (b.d > margem) { if (++nav.fora >= 3 && (co.accuracy || 0) < 60) { const nova = Rota.calcular(eu, pt.para.p, modo); nav.fora = 0; if (nova) { rota = nova; nav.t = trilha(nova); nav.em = 0; nav.dito = {}; pinta('rota'); falar('Rota refeita. ' + frase(nova.pas[0])); } } return painelNav(); }
+  nav.v = l.v * 3.6;
+  const margem = 22 + Math.min(co.accuracy || 0, 30);
+  if (b.d > margem) { if (++nav.fora >= 3 && (co.accuracy || 0) < 60) { const nova = Rota.calcular(eu, pt.para.p, modo); nav.fora = 0; if (nova) { rota = nova; nav.t = trilha(nova); nav.daRota = new Set(nova.trechos.map(t => t.g.i)); nav.em = 0; nav.dito = {}; pinta('rota'); falar('Rota refeita. ' + frase(nova.pas[0])); } } return painelNav(); }
   nav.fora = 0; nav.em = b.m; nav.tr = b.tr;
   if (t.tot - nav.em < 20) { falar('Você chegou.'); return parar(true); }
   let i = t.ini.length - 1; while (i > 0 && t.ini[i] > nav.em + 3) i--;

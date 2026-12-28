@@ -1,6 +1,6 @@
 name: Atualizar o mapa e publicar
 on:
-  schedule: [{ cron: '23 7 * * 1' }]   # toda segunda, 4h23 em Curitiba
+  schedule: [{ cron: '23 7 * * 1,4' }]   # segunda e quinta, 4h23 em Curitiba (a segunda vez cobre uma falha da primeira)
   workflow_dispatch:
   push: { branches: [main], paths-ignore: ['app/*.json'] }
 permissions: { contents: write, pages: write, id-token: write }
